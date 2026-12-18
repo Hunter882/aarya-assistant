@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Aarya</string>
+    <string name="notification_listener_label">Aarya Notification &amp; Media Reader</string>
+    <string name="accessibility_service_label">Aarya Screen Agent</string>
+    <string name="accessibility_service_description">Lets Aarya perform hands-free actions across apps when requested by voice. Automatically paused inside blocked banking and UPI apps.</string>
+</resources>

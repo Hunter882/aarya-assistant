@@ -1,0 +1,31 @@
+# Android / Gradle
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Binaries & signing secrets (never commit!)
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+keystore.properties
+
+# Local LLM / wake-word model weights (keep out of Git!)
+*.gguf
+*.bin
+*.task
+*.tflite
+*.onnx
+*.ppn
+
+# Logs
+*.log
