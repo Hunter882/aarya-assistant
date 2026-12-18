@@ -2,6 +2,16 @@
 
 Standalone, phone-wide Android personal AI assistant built for hands-free use on a Bluetooth **neckband**—designed around delivery riding and integrating seamlessly with **NepTune** ([justshivv/Opentune](https://github.com/justshivv/Opentune)) without forking it.
 
+## 📥 Download
+
+Grab the latest installable APK directly from **[GitHub Releases](https://github.com/Hunter882/aarya-assistant/releases/latest)**—no Actions tab or unzipping needed:
+
+- **Latest Universal APK (`v0.1.0`):** [Aarya-v0.1.0-universal.apk](https://github.com/Hunter882/aarya-assistant/releases/download/v0.1.0/Aarya-v0.1.0-universal.apk)
+  - Works on **any Android 9.0+ (API 28+) phone** with **4 GB+ RAM** across all CPU architectures (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+  - Tap the `.apk` on your phone to install (allow *Install unknown apps* if prompted).
+
+> **Why one Universal APK right now?** `v0.1.0` is pure Kotlin + Jetpack Compose with no native C++ binaries, so a single universal APK is already compact and works on every device. Per-architecture builds (`arm64-v8a`, `armeabi-v7a`) will be added once native `llama.cpp` / wake-word models land.
+
 ## Target Specs
 - **Minimum Android:** Android 9.0 Pie (`minSdk 28`, `targetSdk 35`)
 - **Minimum RAM:** **4 GB RAM** (tested on **6 GB RAM** devices)
@@ -42,8 +52,11 @@ app/src/main/java/com/aarya/assistant/
 
 ## Build & Install
 
-### Option 1: GitHub Actions (No Local Android Studio Required)
-Every push to `main` builds `app-debug.apk` automatically via `.github/workflows/android-build.yml` and uploads it as the **`aarya-debug-apk`** workflow artifact.
+### Option 1: Direct Download (Recommended)
+Open the **[Releases page](https://github.com/Hunter882/aarya-assistant/releases/latest)** and tap `Aarya-v0.1.0-universal.apk` to download and install directly on your phone.
+
+### Option 2: GitHub Actions (Development Builds)
+Every push to `main` builds `app-debug.apk` automatically via `.github/workflows/android-build.yml`, and pushing a `v*` tag (for example `v0.2.0`) automatically publishes a new **GitHub Release** with a universal APK.
 
 ### Option 2: Android Studio
 1. Open this folder in Android Studio.

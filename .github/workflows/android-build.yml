@@ -3,9 +3,13 @@ name: Build Aarya Debug APK
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-debug:
@@ -29,9 +33,26 @@ jobs:
       - name: Build Debug APK
         run: gradle :app:assembleDebug --stacktrace
 
-      - name: Upload Debug APK
+      - name: Package Universal APK
+        run: |
+          mkdir -p dist
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VERSION="dev"
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Aarya-${VERSION}-universal.apk"
+
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: aarya-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: dist/Aarya-*-universal.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Aarya ${{ github.ref_name }} (Universal APK)"
+          generate_release_notes: true
+          files: dist/Aarya-*-universal.apk
