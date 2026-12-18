@@ -13,8 +13,8 @@ android {
         // Minimum target: Android 9.0 (Pie) + 4 GB RAM devices (tested on 6 GB RAM)
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {

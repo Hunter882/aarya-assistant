@@ -6,11 +6,11 @@ Standalone, phone-wide Android personal AI assistant built for hands-free use on
 
 Grab the latest installable APK directly from **[GitHub Releases](https://github.com/Hunter882/aarya-assistant/releases/latest)**—no Actions tab or unzipping needed:
 
-- **Latest Universal APK (`v0.1.0`):** [Aarya-v0.1.0-universal.apk](https://github.com/Hunter882/aarya-assistant/releases/download/v0.1.0/Aarya-v0.1.0-universal.apk)
+- **Latest Universal APK (`v0.2.0`):** [Download Latest Release](https://github.com/Hunter882/aarya-assistant/releases/latest)
   - Works on **any Android 9.0+ (API 28+) phone** with **4 GB+ RAM** across all CPU architectures (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
   - Tap the `.apk` on your phone to install (allow *Install unknown apps* if prompted).
 
-> **Why one Universal APK right now?** `v0.1.0` is pure Kotlin + Jetpack Compose with no native C++ binaries, so a single universal APK is already compact and works on every device. Per-architecture builds (`arm64-v8a`, `armeabi-v7a`) will be added once native `llama.cpp` / wake-word models land.
+> **Why one Universal APK right now?** `v0.2.0` is pure Kotlin + Jetpack Compose with no native C++ binaries, so a single universal APK is already compact and works on every device. Per-architecture builds (`arm64-v8a`, `armeabi-v7a`) will be added once native `llama.cpp` / wake-word models land.
 
 ## Target Specs
 - **Minimum Android:** Android 9.0 Pie (`minSdk 28`, `targetSdk 35`)

@@ -27,8 +27,20 @@ enum class LlmMode {
     CLOUD_GEMINI,
 }
 
+enum class AppLanguage(val tag: String, val label: String) {
+    HINGLISH("en-IN", "Hinglish / English"),
+    HINDI("hi-IN", "हिन्दी"),
+    BENGALI("bn-IN", "বাংলা"),
+    MARATHI("mr-IN", "मराठी"),
+    TAMIL("ta-IN", "தமிழ்"),
+    TELUGU("te-IN", "తెలుగు"),
+    GUJARATI("gu-IN", "ગુજરાતી"),
+    PUNJABI("pa-IN", "ਪੰਜਾਬੀ"),
+}
+
 data class AaryaSettings(
     val assistantName: String = "Aarya",
+    val language: AppLanguage = AppLanguage.HINGLISH,
     val triggerMode: TriggerMode = TriggerMode.PHONE_MIC_WAKE_WORD,
     val llmMode: LlmMode = LlmMode.FAST_RULES_ONLY,
     val ttsVolume: Float = 0.55f,
@@ -64,6 +76,7 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val ASSISTANT_NAME = stringPreferencesKey("assistant_name")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val TRIGGER_MODE = stringPreferencesKey("trigger_mode")
         val LLM_MODE = stringPreferencesKey("llm_mode")
         val TTS_VOLUME = floatPreferencesKey("tts_volume")
@@ -78,6 +91,9 @@ class SettingsStore(private val context: Context) {
     val settings: Flow<AaryaSettings> = context.dataStore.data.map { prefs ->
         AaryaSettings(
             assistantName = prefs[Keys.ASSISTANT_NAME] ?: "Aarya",
+            language = prefs[Keys.APP_LANGUAGE]?.let {
+                runCatching { AppLanguage.valueOf(it) }.getOrNull()
+            } ?: AppLanguage.HINGLISH,
             triggerMode = prefs[Keys.TRIGGER_MODE]?.let {
                 runCatching { TriggerMode.valueOf(it) }.getOrNull()
             } ?: TriggerMode.PHONE_MIC_WAKE_WORD,
@@ -92,6 +108,10 @@ class SettingsStore(private val context: Context) {
             allowlistPackages = prefs[Keys.ALLOWLIST] ?: AaryaSettings.DEFAULT_ALLOWLIST,
             blockedFinancePackages = prefs[Keys.BLOCKED_FINANCE] ?: AaryaSettings.DEFAULT_BLOCKED_FINANCE,
         )
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
     }
 
     suspend fun setTriggerMode(mode: TriggerMode) {

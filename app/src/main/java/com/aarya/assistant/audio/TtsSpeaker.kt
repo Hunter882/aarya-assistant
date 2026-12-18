@@ -27,6 +27,7 @@ class TtsSpeaker(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var tts: TextToSpeech? = TextToSpeech(context.applicationContext, this)
     private var isReady = false
+    private var currentLanguageTag: String = ""
     private var timeoutJob: Job? = null
 
     override fun onInit(status: Int) {
@@ -39,6 +40,7 @@ class TtsSpeaker(
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
             engine.setLanguage(hindi)
         }
+        currentLanguageTag = "en-IN"
         engine.setSpeechRate(0.95f)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
@@ -59,12 +61,29 @@ class TtsSpeaker(
         isReady = true
     }
 
+    private fun applyLanguage(languageTag: String) {
+        if (languageTag == currentLanguageTag) return
+        val engine = tts ?: return
+        val target = Locale.forLanguageTag(languageTag)
+        val result = engine.setLanguage(target)
+        if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
+            currentLanguageTag = languageTag
+        } else {
+            val fallback = engine.setLanguage(Locale("en", "IN"))
+            if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale("hi", "IN"))
+            }
+            currentLanguageTag = "en-IN"
+        }
+    }
+
     fun speakSoft(text: String) {
         val cleaned = text.trim()
         if (cleaned.isEmpty() || !isReady) return
 
         scope.launch {
             val prefs = settingsStore.settings.first()
+            applyLanguage(prefs.language.tag)
             val maxChars = (prefs.maxReadoutSeconds * 16).coerceIn(80, 400)
             val truncated = if (cleaned.length > maxChars) {
                 cleaned.take(maxChars).substringBeforeLast(' ')
