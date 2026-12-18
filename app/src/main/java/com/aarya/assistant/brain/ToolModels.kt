@@ -13,6 +13,7 @@ enum class RiskTier {
 
 sealed class AaryaCommand {
     data object OpenNepTune : AaryaCommand()
+    data class OpenApp(val appName: String) : AaryaCommand()
     data object MediaPlay : AaryaCommand()
     data object MediaPause : AaryaCommand()
     data object MediaToggle : AaryaCommand()

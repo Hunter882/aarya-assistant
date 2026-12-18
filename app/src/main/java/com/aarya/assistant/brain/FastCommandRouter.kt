@@ -8,8 +8,26 @@ class FastCommandRouter {
 
     private val blockedKeywords = listOf("upi", "pay ", "send money", "paise bhej", "bank", "gpay", "phonepe", "paytm", "delete ")
 
+    private val openSuffixes = listOf(
+        " open karo", " open kar", " open kar do", " open kardo",
+        " khol do", " kholdo", " kholo", " kholna", " khol",
+        " chalu karo", " chalu kar", " chalu kar do",
+        " start karo", " launch karo",
+        " खोल दो", " खोलो", " खोल", " चालू करो", " चलाओ", " ओपन करो",
+    )
+
+    private val openPrefixes = listOf(
+        "open ", "launch ", "start ", "kholo ", "खोलो ",
+    )
+
+    private val fillerWords = setOf(
+        "please", "app", "ko", "zara", "mera", "mere", "ek", "bhai", "aarya", "arya",
+        "ऐप", "को", "ज़रा", "जरा", "मेरा", "आर्या",
+    )
+
     fun route(input: String): AaryaCommand {
-        val normalized = input.lowercase().trim()
+        val cleanedRaw = input.trim().trimEnd('.', ',', '!', '?')
+        val normalized = cleanedRaw.lowercase().trim()
         if (normalized.isEmpty()) return AaryaCommand.Unmatched(input)
 
         if (normalized in setOf("haan", "ha", "yes", "confirm", "bhej do", "kar do", "हाँ", "हां", "भेज दो", "कर दो")) {
@@ -94,9 +112,33 @@ class FastCommandRouter {
                 AaryaCommand.CallContactOrNumber(input.substringBefore("को कॉल").trim())
 
             normalized.contains("को फोन") ->
-                AaryaCommand.CallContactOrNumber(input.substringBefore("को फोन").trim())
+                AaryaCommand.CallContactOrNumber(cleanedRaw.substringBefore("को फोन").trim())
 
-            else -> AaryaCommand.Unmatched(input)
+            else -> extractOpenAppQuery(normalized)?.let { AaryaCommand.OpenApp(it) }
+                ?: AaryaCommand.Unmatched(input)
         }
     }
+
+    private fun extractOpenAppQuery(normalized: String): String? {
+        for (suffix in openSuffixes) {
+            if (normalized.endsWith(suffix)) {
+                val candidate = cleanAppQuery(normalized.removeSuffix(suffix))
+                if (candidate.isNotEmpty()) return candidate
+            }
+        }
+        for (prefix in openPrefixes) {
+            if (normalized.startsWith(prefix)) {
+                val candidate = cleanAppQuery(normalized.removePrefix(prefix))
+                if (candidate.isNotEmpty()) return candidate
+            }
+        }
+        return null
+    }
+
+    private fun cleanAppQuery(raw: String): String =
+        raw.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() && it !in fillerWords }
+            .joinToString(" ")
+            .trim()
 }

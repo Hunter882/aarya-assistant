@@ -79,6 +79,7 @@ class CommandExecutor(
 
     private suspend fun runAuthorized(command: AaryaCommand): CommandResult = when (command) {
         AaryaCommand.OpenNepTune -> mediaSkill.openNepTune()
+        is AaryaCommand.OpenApp -> systemSkill.openAppByName(command.appName)
         AaryaCommand.MediaPlay -> mediaSkill.play()
         AaryaCommand.MediaPause -> mediaSkill.pause()
         AaryaCommand.MediaToggle -> mediaSkill.togglePlayPause()
