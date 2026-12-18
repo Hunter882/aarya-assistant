@@ -1,6 +1,8 @@
 package com.aarya.assistant.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Build
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aarya.assistant.AaryaApp
@@ -69,6 +71,34 @@ class AaryaAccessibilityService : AccessibilityService() {
             ?: matches.firstOrNull()?.parent?.takeIf { it.isClickable }
             ?: return false
         return clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    fun typeIntoSearchField(query: String): Boolean {
+        if (!isSafeToAutomate()) return false
+        val root = rootInActiveWindow ?: return false
+        val editable = findFirstEditableNode(root) ?: run {
+            clickByText("Search")
+            findFirstEditableNode(rootInActiveWindow ?: return false)
+        } ?: return false
+
+        editable.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query)
+        }
+        val setOk = editable.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (setOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            editable.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }
+        return setOk
+    }
+
+    private fun findFirstEditableNode(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isEditable) return node
+        for (i in 0 until node.childCount) {
+            findFirstEditableNode(node.getChild(i))?.let { return it }
+        }
+        return null
     }
 
     private fun collectLabels(node: AccessibilityNodeInfo?, out: MutableList<String>, limit: Int) {

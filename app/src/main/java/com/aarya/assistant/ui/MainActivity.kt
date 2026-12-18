@@ -27,12 +27,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,12 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aarya.assistant.AaryaApp
+import com.aarya.assistant.data.AaryaSettings
+import com.aarya.assistant.data.LlmMode
 import com.aarya.assistant.data.TriggerMode
 import com.aarya.assistant.service.AaryaAccessibilityService
 import com.aarya.assistant.service.AaryaAssistantService
+import com.aarya.assistant.voice.SpeechRecognizerClient
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -56,7 +62,7 @@ class MainActivity : ComponentActivity() {
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
-        // UI refreshes status when resumed or toggled.
+        // UI refreshes on recomposition / resume.
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,7 +114,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestCorePermissions() {
-        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        val perms = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CALL_PHONE,
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             perms += Manifest.permission.BLUETOOTH_CONNECT
         }
@@ -148,10 +158,45 @@ private fun AaryaDashboard(
     isOverlayGranted: () -> Boolean,
     isBatteryUnrestricted: () -> Boolean,
 ) {
-    val settings by app.settingsStore.settings.collectAsState(initial = com.aarya.assistant.data.AaryaSettings())
+    val settings by app.settingsStore.settings.collectAsState(initial = AaryaSettings())
     val scope = rememberCoroutineScope()
     val ram = remember { app.deviceRamSummary() }
+
     var statusMessage by remember { mutableStateOf("Ready to test") }
+    var commandText by remember { mutableStateOf("") }
+    var apiKeyDraft by remember(settings.geminiApiKey) { mutableStateOf(settings.geminiApiKey) }
+    var isListening by remember { mutableStateOf(false) }
+
+    val speechClient = remember {
+        SpeechRecognizerClient(
+            context = app,
+            onResult = { spoken ->
+                app.neckbandAudioRouter.endCommandCapture()
+                commandText = spoken
+                statusMessage = "Heard: \"$spoken\""
+                scope.launch {
+                    val result = app.commandExecutor.handleTextCommand(spoken)
+                    statusMessage = result.spokenReply
+                    app.ttsSpeaker.speakSoft(result.spokenReply)
+                }
+            },
+            onErrorMessage = { err ->
+                app.neckbandAudioRouter.endCommandCapture()
+                statusMessage = err
+            },
+            onListeningChanged = { active ->
+                isListening = active
+                if (!active) app.neckbandAudioRouter.endCommandCapture()
+            },
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            speechClient.stopListening()
+            app.neckbandAudioRouter.endCommandCapture()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -172,6 +217,48 @@ private fun AaryaDashboard(
         )
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Talk to Aarya", fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = commandText,
+                    onValueChange = { commandText = it },
+                    label = { Text("Try: neptune kholo, next, torch on, battery") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            if (isListening) {
+                                speechClient.stopListening()
+                                app.neckbandAudioRouter.endCommandCapture()
+                            } else {
+                                if (settings.triggerMode == TriggerMode.NECKBAND_BUTTON) {
+                                    app.neckbandAudioRouter.beginCommandCapture()
+                                }
+                                speechClient.startListening("en-IN")
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(if (isListening) "Listening..." else "Speak") }
+                    OutlinedButton(
+                        onClick = {
+                            val text = commandText.trim()
+                            if (text.isNotEmpty()) {
+                                scope.launch {
+                                    val result = app.commandExecutor.handleTextCommand(text)
+                                    statusMessage = result.spokenReply
+                                    app.ttsSpeaker.speakSoft(result.spokenReply)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Run") }
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Device Profile", fontWeight = FontWeight.SemiBold)
                 Text(
@@ -184,6 +271,43 @@ private fun AaryaDashboard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Brain Mode", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TriggerChip("Fast Only", settings.llmMode == LlmMode.FAST_RULES_ONLY) {
+                        scope.launch { app.settingsStore.setLlmMode(LlmMode.FAST_RULES_ONLY) }
+                    }
+                    TriggerChip("Gemini Cloud", settings.llmMode == LlmMode.CLOUD_GEMINI) {
+                        scope.launch { app.settingsStore.setLlmMode(LlmMode.CLOUD_GEMINI) }
+                    }
+                    TriggerChip("Local 0.5B", settings.llmMode == LlmMode.LOCAL_LLM_LAZY) {
+                        scope.launch { app.settingsStore.setLlmMode(LlmMode.LOCAL_LLM_LAZY) }
+                        statusMessage = "Local llama.cpp backend is planned for the next phase."
+                    }
+                }
+                if (settings.llmMode == LlmMode.CLOUD_GEMINI) {
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        label = { Text("Gemini API key (stored locally on phone)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                app.settingsStore.setGeminiApiKey(apiKeyDraft)
+                                statusMessage = "Saved Gemini API key on device."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Save Key On Device") }
+                }
             }
         }
 
@@ -275,7 +399,7 @@ private fun AaryaDashboard(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Permissions Checklist", fontWeight = FontWeight.SemiBold)
-                PermissionButton("Grant Mic / Bluetooth / Alerts", false, onRequestRuntimePermissions)
+                PermissionButton("Grant Mic / Contacts / Calls / BT", false, onRequestRuntimePermissions)
                 PermissionButton("Notification & Media Access", isNotificationAccessGranted(), onOpenNotificationAccess)
                 PermissionButton("Accessibility Screen Agent", isAccessibilityEnabled(), onOpenAccessibility)
                 PermissionButton("Floating Overlay (Optional)", isOverlayGranted(), onOpenOverlaySettings)

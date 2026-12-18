@@ -27,6 +27,9 @@ class FastCommandRouter {
             normalized.contains("neptune") && (normalized.contains("kholo") || normalized.contains("open")) ->
                 AaryaCommand.OpenNepTune
 
+            normalized.startsWith("play ") && normalized.length > 5 && !normalized.contains("music") ->
+                AaryaCommand.PlaySongQuery(input.substringAfter(" ", "").trim())
+
             normalized.contains("next") || normalized.contains("agla") ->
                 AaryaCommand.MediaNext
 
@@ -64,7 +67,25 @@ class FastCommandRouter {
                 AaryaCommand.NavigateTo(input.substringAfter("to ").trim())
 
             normalized.startsWith("call ") ->
-                AaryaCommand.CallContactOrNumber(input.substringAfter("call ").trim())
+                AaryaCommand.CallContactOrNumber(input.substringAfter(" ", "").trim())
+
+            normalized.contains(" ko call") ->
+                AaryaCommand.CallContactOrNumber(
+                    input.substringBefore(" ko call", missingDelimiterValue = "").trim()
+                        .ifEmpty { normalized.substringBefore(" ko call").trim() },
+                )
+
+            normalized.contains(" ko phone") ->
+                AaryaCommand.CallContactOrNumber(
+                    input.substringBefore(" ko phone", missingDelimiterValue = "").trim()
+                        .ifEmpty { normalized.substringBefore(" ko phone").trim() },
+                )
+
+            normalized.contains("को कॉल") ->
+                AaryaCommand.CallContactOrNumber(input.substringBefore("को कॉल").trim())
+
+            normalized.contains("को फोन") ->
+                AaryaCommand.CallContactOrNumber(input.substringBefore("को फोन").trim())
 
             else -> AaryaCommand.Unmatched(input)
         }
