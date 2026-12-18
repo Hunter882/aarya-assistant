@@ -47,6 +47,7 @@ data class AaryaSettings(
     val maxReadoutSeconds: Int = 15,
     val skipOtpAlerts: Boolean = true,
     val notificationReadoutEnabled: Boolean = true,
+    val wakeWordEnabled: Boolean = true,
     val geminiApiKey: String = "",
     val allowlistPackages: Set<String> = DEFAULT_ALLOWLIST,
     val blockedFinancePackages: Set<String> = DEFAULT_BLOCKED_FINANCE,
@@ -83,6 +84,7 @@ class SettingsStore(private val context: Context) {
         val MAX_READOUT_SECONDS = intPreferencesKey("max_readout_seconds")
         val SKIP_OTP_ALERTS = booleanPreferencesKey("skip_otp_alerts")
         val READOUT_ENABLED = booleanPreferencesKey("readout_enabled")
+        val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
         val GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         val ALLOWLIST = stringSetPreferencesKey("allowlist_packages")
         val BLOCKED_FINANCE = stringSetPreferencesKey("blocked_finance_packages")
@@ -104,6 +106,7 @@ class SettingsStore(private val context: Context) {
             maxReadoutSeconds = prefs[Keys.MAX_READOUT_SECONDS] ?: 15,
             skipOtpAlerts = prefs[Keys.SKIP_OTP_ALERTS] ?: true,
             notificationReadoutEnabled = prefs[Keys.READOUT_ENABLED] ?: true,
+            wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
             geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
             allowlistPackages = prefs[Keys.ALLOWLIST] ?: AaryaSettings.DEFAULT_ALLOWLIST,
             blockedFinancePackages = prefs[Keys.BLOCKED_FINANCE] ?: AaryaSettings.DEFAULT_BLOCKED_FINANCE,
@@ -132,6 +135,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setReadoutEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.READOUT_ENABLED] = enabled }
+    }
+
+    suspend fun setWakeWordEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WAKE_WORD_ENABLED] = enabled }
     }
 
     suspend fun setGeminiApiKey(key: String) {

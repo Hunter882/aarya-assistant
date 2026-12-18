@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,6 +76,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private var refreshTick by mutableIntStateOf(0)
+    private var autoListenTick by mutableIntStateOf(0)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (shouldAutoListen(intent)) autoListenTick++
         val app = application as AaryaApp
 
         setContent {
@@ -98,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     AaryaRootScreen(
                         app = app,
                         refreshKey = refreshTick,
+                        autoListenKey = autoListenTick,
                         onBumpRefresh = { refreshTick++ },
                         onRequestCorePermissions = { requestCorePermissions() },
                         onOpenNotificationAccess = {
@@ -166,9 +170,23 @@ class MainActivity : ComponentActivity() {
         return flat.contains(packageName)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (shouldAutoListen(intent)) autoListenTick++
+    }
+
+    private fun shouldAutoListen(intent: Intent?): Boolean =
+        intent?.getBooleanExtra(EXTRA_START_LISTENING, false) == true ||
+            intent?.action == Intent.ACTION_ASSIST
+
     private fun isBatteryIgnored(): Boolean {
         val pm = getSystemService(PowerManager::class.java)
         return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    companion object {
+        const val EXTRA_START_LISTENING = "com.aarya.assistant.EXTRA_START_LISTENING"
     }
 }
 
@@ -176,6 +194,7 @@ class MainActivity : ComponentActivity() {
 private fun AaryaRootScreen(
     app: AaryaApp,
     refreshKey: Int,
+    autoListenKey: Int,
     onBumpRefresh: () -> Unit,
     onRequestCorePermissions: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
@@ -198,11 +217,13 @@ private fun AaryaRootScreen(
     }
 
     val settings by app.settingsStore.settings.collectAsState(initial = AaryaSettings())
+    val serviceRunning by AaryaAssistantService.isRunning.collectAsState()
+    val serviceStatus by AaryaAssistantService.statusText.collectAsState()
+    val serviceLastHeard by AaryaAssistantService.lastHeard.collectAsState()
     val scope = rememberCoroutineScope()
     val ram = remember { app.deviceRamSummary() }
 
     var showSettings by remember { mutableStateOf(false) }
-    var serviceRunning by remember { mutableStateOf(false) }
     var isListening by remember { mutableStateOf(false) }
     var lastHeard by remember { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf("Tap the button and speak.") }
@@ -226,11 +247,13 @@ private fun AaryaRootScreen(
                     val result = app.commandExecutor.handleTextCommand(spoken)
                     statusMessage = result.spokenReply
                     app.ttsSpeaker.speakSoft(result.spokenReply)
+                    AaryaAssistantService.instance?.resumeAfterUi()
                 }
             },
             onErrorMessage = { err ->
                 app.neckbandAudioRouter.endCommandCapture()
                 statusMessage = err
+                AaryaAssistantService.instance?.resumeAfterUi()
             },
             onListeningChanged = { active ->
                 isListening = active
@@ -239,10 +262,22 @@ private fun AaryaRootScreen(
         )
     }
 
+    LaunchedEffect(autoListenKey) {
+        if (autoListenKey > 0 && micOk) {
+            AaryaAssistantService.instance?.pauseForUi()
+            if (settings.triggerMode == TriggerMode.NECKBAND_BUTTON) {
+                app.neckbandAudioRouter.beginCommandCapture()
+            }
+            statusMessage = "Listening (${settings.language.label})..."
+            speechClient.startListening(settings.language.tag)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             speechClient.stopListening()
             app.neckbandAudioRouter.endCommandCapture()
+            AaryaAssistantService.instance?.resumeAfterUi()
         }
     }
 
@@ -278,8 +313,13 @@ private fun AaryaRootScreen(
                 notifOk = notifOk,
                 isListening = isListening,
                 serviceRunning = serviceRunning,
-                lastHeard = lastHeard,
-                statusMessage = statusMessage,
+                wakeWordEnabled = settings.wakeWordEnabled,
+                lastHeard = lastHeard.ifEmpty { serviceLastHeard },
+                statusMessage = if (isListening || serviceRunning) {
+                    if (isListening) statusMessage else serviceStatus
+                } else {
+                    statusMessage
+                },
                 onRequestMic = onRequestCorePermissions,
                 onOpenNotifAccess = onOpenNotificationAccess,
                 onToggleListen = {
@@ -290,7 +330,9 @@ private fun AaryaRootScreen(
                     if (isListening) {
                         speechClient.stopListening()
                         app.neckbandAudioRouter.endCommandCapture()
+                        AaryaAssistantService.instance?.resumeAfterUi()
                     } else {
+                        AaryaAssistantService.instance?.pauseForUi()
                         if (settings.triggerMode == TriggerMode.NECKBAND_BUTTON) {
                             app.neckbandAudioRouter.beginCommandCapture()
                         }
@@ -298,14 +340,25 @@ private fun AaryaRootScreen(
                         speechClient.startListening(settings.language.tag)
                     }
                 },
+                onToggleWakeWord = { enabled ->
+                    scope.launch {
+                        app.settingsStore.setWakeWordEnabled(enabled)
+                        if (enabled && !serviceRunning) {
+                            AaryaAssistantService.start(app)
+                        }
+                        statusMessage = if (enabled) {
+                            "Hands-free \"Aarya\" wake word ON."
+                        } else {
+                            "Wake word OFF — use Tap to Speak or notification button."
+                        }
+                    }
+                },
                 onToggleService = {
                     if (serviceRunning) {
                         AaryaAssistantService.stop(app)
-                        serviceRunning = false
                         statusMessage = "Background mode paused."
                     } else {
                         AaryaAssistantService.start(app)
-                        serviceRunning = true
                         statusMessage = "Background mode active."
                     }
                 },
@@ -359,11 +412,13 @@ private fun SimpleHomeScreen(
     notifOk: Boolean,
     isListening: Boolean,
     serviceRunning: Boolean,
+    wakeWordEnabled: Boolean,
     lastHeard: String,
     statusMessage: String,
     onRequestMic: () -> Unit,
     onOpenNotifAccess: () -> Unit,
     onToggleListen: () -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
     onToggleService: () -> Unit,
     onQuickMedia: (String) -> Unit,
     onOpenNepTune: () -> String,
@@ -466,6 +521,20 @@ private fun SimpleHomeScreen(
                 ) { Text("Next") }
             }
 
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    ToggleRow("Wake word: \"Aarya\"", wakeWordEnabled, onToggleWakeWord)
+                    Text(
+                        "Uses phone mic (keeps neckband music in stereo). Or pull down notification and tap Speak.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8),
+                    )
+                }
+            }
+
             Button(
                 onClick = onToggleService,
                 modifier = Modifier.fillMaxWidth(),
@@ -511,6 +580,26 @@ private fun SettingsScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Wake Word (\"Aarya\")", fontWeight = FontWeight.SemiBold)
+                ToggleRow("Listen for \"Aarya\" in background", settings.wakeWordEnabled) { enabled ->
+                    scope.launch {
+                        app.settingsStore.setWakeWordEnabled(enabled)
+                        if (enabled) AaryaAssistantService.start(app)
+                        onStatusMessage(
+                            if (enabled) "Wake word \"Aarya\" enabled." else "Wake word disabled.",
+                        )
+                    }
+                }
+                Text(
+                    "Note: On some Samsung/Android phones, continuous Android SpeechRecognizer restarts may play a soft chime. Turn off anytime and use the notification Speak button.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF94A3B8),
+                )
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Language (Voice & Speech)", fontWeight = FontWeight.SemiBold)

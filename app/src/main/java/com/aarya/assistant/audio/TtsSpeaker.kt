@@ -26,6 +26,14 @@ class TtsSpeaker(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var tts: TextToSpeech? = TextToSpeech(context.applicationContext, this)
+    @Volatile
+    var isSpeaking: Boolean = false
+        private set
+
+    @Volatile
+    var lastSpokeEndedAtMs: Long = 0L
+        private set
+
     private var isReady = false
     private var currentLanguageTag: String = ""
     private var timeoutJob: Job? = null
@@ -43,7 +51,9 @@ class TtsSpeaker(
         currentLanguageTag = "en-IN"
         engine.setSpeechRate(0.95f)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) {
+                isSpeaking = true
+            }
 
             override fun onDone(utteranceId: String?) {
                 cleanupAfterSpeech()
@@ -92,6 +102,7 @@ class TtsSpeaker(
             }
 
             duckController.requestDuck(onFocusLost = { stop() })
+            isSpeaking = true
 
             val params = Bundle().apply {
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, prefs.ttsVolume)
@@ -108,15 +119,15 @@ class TtsSpeaker(
     }
 
     fun stop() {
-        timeoutJob?.cancel()
-        timeoutJob = null
         tts?.stop()
-        duckController.abandonDuck()
+        cleanupAfterSpeech()
     }
 
     private fun cleanupAfterSpeech() {
         timeoutJob?.cancel()
         timeoutJob = null
+        isSpeaking = false
+        lastSpokeEndedAtMs = System.currentTimeMillis()
         duckController.abandonDuck()
     }
 
